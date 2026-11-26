@@ -79,6 +79,15 @@ io.on("connection", (socket) => {
     reply({ ok: true, roomId: id, peers });
   });
 
+    // --- WebRTC signalling relay ---
+  const relay = (event, payload) => {
+    const { roomId } = socket.data;
+    if (!roomId) return;
+    socket.to(roomId).emit(event, payload);
+  };
+  socket.on("signal", (payload) => relay("signal", payload));
+  socket.on("ready", (payload) => relay("peer-ready", payload));
+
   socket.on("leave-room", () => removeFromRoom(socket));
 
   socket.on("disconnecting", () => removeFromRoom(socket));

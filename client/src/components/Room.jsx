@@ -1,20 +1,41 @@
 import { useEffect, useRef, useState } from "react";
 import { socket } from "../socket";
 import useLocalMedia from "../hooks/useLocalMedia";
+import useWebRTC from "../hooks/useWebRTC";
 
 const ROLE_LABEL = {
   "health-worker": "Health Worker",
   doctor: "Doctor",
 };
 
+const CONNECTION_LABEL = {
+  new: "Setting up video...",
+  connecting: "Connecting...",
+  connected: "Live",
+  disconnected: "Reconnecting...",
+  failed: "Connection failed",
+  closed: "Call closed",
+};
+
 export default function Room({ roomId, role, initialPeers, onLeave }) {
   const { stream, error } = useLocalMedia();
-  const videoRef = useRef(null);
+  const { remoteStream, connectionState } = useWebRTC({
+    localStream: stream,
+    role,
+  });
+
+  const localRef = useRef(null);
+  const remoteRef = useRef(null);
   const [peers, setPeers] = useState(initialPeers);
+  const [soundOn, setSoundOn] = useState(false);
 
   useEffect(() => {
-    if (videoRef.current) videoRef.current.srcObject = stream;
+    if (localRef.current) localRef.current.srcObject = stream;
   }, [stream]);
+
+  useEffect(() => {
+    if (remoteRef.current) remoteRef.current.srcObject = remoteStream;
+  }, [remoteStream]);
 
   useEffect(() => {
     const onPeerJoined = ({ role: peerRole }) =>
@@ -38,6 +59,19 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
   const otherRole = role === "doctor" ? "health-worker" : "doctor";
   const peerPresent = peers.includes(otherRole);
 
+  let badgeText;
+  let badgeClass;
+  if (!peerPresent) {
+    badgeText = `Waiting for the ${ROLE_LABEL[otherRole]}...`;
+    badgeClass = "wait";
+  } else if (connectionState === "connected") {
+    badgeText = `${ROLE_LABEL[otherRole]} connected`;
+    badgeClass = "ok";
+  } else {
+    badgeText = CONNECTION_LABEL[connectionState] || connectionState;
+    badgeClass = "wait";
+  }
+
   return (
     <div>
       <div className="room-bar">
@@ -45,11 +79,7 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
           Room <strong>{roomId}</strong> · You are the {ROLE_LABEL[role]}
         </div>
         <div>
-          <span className={`badge ${peerPresent ? "ok" : "wait"}`}>
-            {peerPresent
-              ? `${ROLE_LABEL[otherRole]} connected`
-              : `Waiting for the ${ROLE_LABEL[otherRole]}...`}
-          </span>{" "}
+          <span className={`badge ${badgeClass}`}>{badgeText}</span>{" "}
           <button className="btn" onClick={handleLeave}>
             Leave
           </button>
@@ -58,9 +88,29 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
 
       {error && <p className="error">{error}</p>}
 
-      <div className="video-wrap">
-        <video ref={videoRef} autoPlay playsInline muted />
-        <span className="video-label">You ({ROLE_LABEL[role]})</span>
+      <div className="video-stage">
+        <div className="video-wrap">
+          <video ref={remoteRef} autoPlay playsInline muted={!soundOn} />
+          {!remoteStream && (
+            <div className="video-placeholder">
+              {peerPresent
+                ? "Waiting for video..."
+                : `Waiting for the ${ROLE_LABEL[otherRole]}...`}
+            </div>
+          )}
+          <span className="video-label">{ROLE_LABEL[otherRole]}</span>
+        </div>
+
+        <div className="video-pip">
+          <video ref={localRef} autoPlay playsInline muted />
+          <span className="video-label">You</span>
+        </div>
+      </div>
+
+      <div className="controls">
+        <button className="btn" onClick={() => setSoundOn((v) => !v)}>
+          {soundOn ? "Mute sound" : "Turn sound on"}
+        </button>
       </div>
     </div>
   );
