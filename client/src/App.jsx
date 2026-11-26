@@ -1,23 +1,48 @@
 import { useEffect, useState } from "react";
-import { io } from "socket.io-client";
-
-const SERVER_URL = "http://localhost:5000";
+import { socket } from "./socket";
+import Lobby from "./components/Lobby";
+import Room from "./components/Room";
 
 export default function App() {
-  const [status, setStatus] = useState("connecting...");
+  const [connected, setConnected] = useState(socket.connected);
+  const [session, setSession] = useState(null); // { roomId, role, peers }
 
   useEffect(() => {
-    const socket = io(SERVER_URL);
-    socket.on("connect", () => setStatus(`connected (${socket.id})`));
-    socket.on("disconnect", () => setStatus("disconnected"));
-    socket.on("connect_error", () => setStatus("server not reachable"));
-    return () => socket.disconnect();
+    const onConnect = () => setConnected(true);
+    const onDisconnect = () => {
+      setConnected(false);
+      setSession(null); // the server forgets us when the connection drops
+    };
+
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+    return () => {
+      socket.off("connect", onConnect);
+      socket.off("disconnect", onDisconnect);
+    };
   }, []);
 
   return (
-    <div style={{ padding: 24, fontFamily: "sans-serif" }}>
-      <h1>MediLink</h1>
-      <p>Signalling server: {status}</p>
+    <div className="app">
+      <header className="header">
+        <h1>MediLink</h1>
+        <div className="status">
+          <span className={`dot ${connected ? "on" : ""}`} />
+          {connected ? "Server connected" : "Server offline"}
+        </div>
+      </header>
+
+      {session ? (
+        <Room
+          key={session.roomId}
+          roomId={session.roomId}
+          role={session.role}
+          initialPeers={session.peers}
+          onLeave={() => setSession(null)}
+        />
+      ) : (
+        <Lobby connected={connected} onJoined={setSession} />
+      )}
     </div>
   );
 }
