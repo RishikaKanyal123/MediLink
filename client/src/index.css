@@ -255,3 +255,43 @@ input[type="text"]:focus {
   gap: 8px;
   margin-top: 12px;
 }
+
+.stats {
+  margin-top: 16px;
+  background: var(--cloud);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.stats h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  color: var(--denim);
+}
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+.stats-group h4 {
+  margin: 0 0 6px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.9rem;
+  padding: 2px 0;
+}
+.stat-row span:first-child {
+  color: var(--muted);
+}
+.stat-row span:last-child {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

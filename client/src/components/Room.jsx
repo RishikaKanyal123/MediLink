@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { socket } from "../socket";
 import useLocalMedia from "../hooks/useLocalMedia";
 import useWebRTC from "../hooks/useWebRTC";
+import StatsPanel from "./StatsPanel";
 
 const ROLE_LABEL = {
   "health-worker": "Health Worker",
@@ -19,7 +20,7 @@ const CONNECTION_LABEL = {
 
 export default function Room({ roomId, role, initialPeers, onLeave }) {
   const { stream, error } = useLocalMedia();
-  const { remoteStream, connectionState } = useWebRTC({
+  const { remoteStream, connectionState, getPc } = useWebRTC({
     localStream: stream,
     role,
   });
@@ -112,6 +113,8 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
           {soundOn ? "Mute sound" : "Turn sound on"}
         </button>
       </div>
+
+      <StatsPanel getPc={getPc} active={connectionState === "connected"} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { socket } from "../socket";
 
 const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
@@ -11,6 +11,8 @@ export default function useWebRTC({ localStream, role }) {
 
   const localStreamRef = useRef(null);
   const syncRef = useRef(() => {});
+  const pcRef = useRef(null);
+  const getPc = useCallback(() => pcRef.current, []);
 
   // Keep the latest camera stream and re-sync when it becomes available
   useEffect(() => {
@@ -30,6 +32,7 @@ export default function useWebRTC({ localStream, role }) {
       if (pc) return pc;
       const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       pc = conn;
+      pcRef.current = conn;
 
       conn.onnegotiationneeded = async () => {
         try {
@@ -94,6 +97,7 @@ export default function useWebRTC({ localStream, role }) {
         pc.close();
         pc = null;
       }
+      pcRef.current = null;
       makingOffer = false;
       ignoreOffer = false;
       setRemoteStream(null);
@@ -163,5 +167,5 @@ export default function useWebRTC({ localStream, role }) {
     };
   }, [role]);
 
-  return { remoteStream, connectionState };
+  return { remoteStream, connectionState, getPc };
 }
