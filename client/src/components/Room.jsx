@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { socket } from "../socket";
 import useLocalMedia from "../hooks/useLocalMedia";
 import useWebRTC from "../hooks/useWebRTC";
+import useStats from "../hooks/useStats";
+import useAdaptiveController from "../hooks/useAdaptiveController";
+import AdaptivePanel from "./AdaptivePanel";
 import StatsPanel from "./StatsPanel";
 
 const ROLE_LABEL = {
@@ -25,10 +28,34 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
     role,
   });
 
+  const connected = connectionState === "connected";
+  const stats = useStats(getPc, connected);
+  const [capKbps, setCapKbps] = useState(null);
+  const adaptive = useAdaptiveController({
+    getPc,
+    stats,
+    capKbps,
+    active: connected,
+  });
+
   const localRef = useRef(null);
   const remoteRef = useRef(null);
   const [peers, setPeers] = useState(initialPeers);
   const [soundOn, setSoundOn] = useState(false);
+
+  // Detect incoming video that has stopped (so a frozen frame is never mistaken for live)
+  const [stalled, setStalled] = useState(false);
+  const lowCount = useRef(0);
+
+  useEffect(() => {
+    if (!connected || stats.inVideoKbps === null) {
+      lowCount.current = 0;
+      setStalled(false);
+      return;
+    }
+    lowCount.current = stats.inVideoKbps < 8 ? lowCount.current + 1 : 0;
+    setStalled(lowCount.current >= 3);
+  }, [stats, connected]);
 
   useEffect(() => {
     if (localRef.current) localRef.current.srcObject = stream;
@@ -65,7 +92,7 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
   if (!peerPresent) {
     badgeText = `Waiting for the ${ROLE_LABEL[otherRole]}...`;
     badgeClass = "wait";
-  } else if (connectionState === "connected") {
+  } else if (connected) {
     badgeText = `${ROLE_LABEL[otherRole]} connected`;
     badgeClass = "ok";
   } else {
@@ -99,6 +126,11 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
                 : `Waiting for the ${ROLE_LABEL[otherRole]}...`}
             </div>
           )}
+          {remoteStream && stalled && (
+            <div className="video-paused">
+              Video paused. The other side has a weak connection. Audio is still live.
+            </div>
+          )}
           <span className="video-label">{ROLE_LABEL[otherRole]}</span>
         </div>
 
@@ -114,7 +146,12 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
         </button>
       </div>
 
-      <StatsPanel getPc={getPc} active={connectionState === "connected"} />
+      <AdaptivePanel
+        capKbps={capKbps}
+        onCapChange={setCapKbps}
+        adaptive={adaptive}
+      />
+      <StatsPanel stats={stats} />
     </div>
   );
 }

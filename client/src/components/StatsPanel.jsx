@@ -1,5 +1,3 @@
-import useStats from "../hooks/useStats";
-
 const fmt = (value, digits = 0, unit = "") =>
   value === null || value === undefined || Number.isNaN(value)
     ? "–"
@@ -14,8 +12,8 @@ function Row({ label, value }) {
   );
 }
 
-export default function StatsPanel({ getPc, active }) {
-  const s = useStats(getPc, active);
+export default function StatsPanel({ stats }) {
+  const s = stats;
 
   return (
     <div className="stats">
