@@ -107,6 +107,11 @@ io.on("connection", (socket) => {
     relay("roi", { roi: payload.roi });
   });
 
+    socket.on("roi-live", (payload) => {
+    if (!payload || payload.roi === null || !validRoi(payload.roi)) return;
+    if (!["tracking", "fixed", "lost"].includes(payload.status)) return;
+    relay("roi-live", { roi: payload.roi, status: payload.status });
+  });
   socket.on("leave-room", () => removeFromRoom(socket));
 
   socket.on("disconnecting", () => removeFromRoom(socket));

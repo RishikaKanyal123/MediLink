@@ -4,6 +4,7 @@ import useLocalMedia from "../hooks/useLocalMedia";
 import useWebRTC from "../hooks/useWebRTC";
 import useStats from "../hooks/useStats";
 import useAdaptiveController from "../hooks/useAdaptiveController";
+import useRegionTracker from "../hooks/useRegionTracker";
 import AdaptivePanel from "./AdaptivePanel";
 import StatsPanel from "./StatsPanel";
 import RoiOverlay from "./RoiOverlay";
@@ -44,11 +45,26 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
   const [peers, setPeers] = useState(initialPeers);
   const [soundOn, setSoundOn] = useState(false);
 
-  // myRoi: the region I marked on the video I receive.
-  // requestedRoi: the region the other side marked on MY camera.
+  // myRoi:        the region I marked on the video I receive
+  // liveRoi:      where the other side's tracker says that region is now
+  // requestedRoi: the region the other side marked on MY camera (tracking starts here)
+  // trackedRoi:   where my tracker says that region is now
   const [myRoi, setMyRoi] = useState(null);
+  const [liveRoi, setLiveRoi] = useState(null);
   const [requestedRoi, setRequestedRoi] = useState(null);
+  const [trackedRoi, setTrackedRoi] = useState(null);
   const myRoiRef = useRef(null);
+
+  function handleTracked(update) {
+    setTrackedRoi(update);
+    socket.emit("roi-live", update);
+  }
+
+  useRegionTracker({
+    videoRef: localRef,
+    anchor: requestedRoi,
+    onUpdate: handleTracked,
+  });
 
   // Detect incoming video that has stopped (so a frozen frame is never mistaken for live)
   const [stalled, setStalled] = useState(false);
@@ -91,18 +107,32 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
   }, [myRoi]);
 
   useEffect(() => {
-    const onRoi = ({ roi }) => setRequestedRoi(roi ?? null);
+    // The other side marked (or cleared) a region on my camera
+    const onRoi = ({ roi }) => {
+      setRequestedRoi(roi ?? null);
+      setTrackedRoi(null);
+    };
+    // The other side's tracker reports where my marked region is now
+    const onRoiLive = ({ roi, status }) => {
+      if (myRoiRef.current) setLiveRoi({ roi, status });
+    };
     // When the other side (re)joins, tell it about the region I already marked
     const onPeerReady = () => {
       if (myRoiRef.current) socket.emit("roi", { roi: myRoiRef.current });
     };
-    const onPeerLeft = () => setRequestedRoi(null);
+    const onPeerLeft = () => {
+      setRequestedRoi(null);
+      setTrackedRoi(null);
+      setLiveRoi(null);
+    };
 
     socket.on("roi", onRoi);
+    socket.on("roi-live", onRoiLive);
     socket.on("peer-ready", onPeerReady);
     socket.on("peer-left", onPeerLeft);
     return () => {
       socket.off("roi", onRoi);
+      socket.off("roi-live", onRoiLive);
       socket.off("peer-ready", onPeerReady);
       socket.off("peer-left", onPeerLeft);
     };
@@ -110,6 +140,7 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
 
   function handleRoiChange(roi) {
     setMyRoi(roi);
+    setLiveRoi(null);
     socket.emit("roi", { roi });
   }
 
@@ -134,9 +165,18 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
     badgeClass = "wait";
   }
 
+  let regionLabel = "Priority";
+  if (liveRoi?.status === "lost") regionLabel = "Searching...";
+  else if (liveRoi?.status === "fixed") regionLabel = "Priority (fixed)";
+
   let hint = "";
-  if (requestedRoi) {
-    hint = `The ${ROLE_LABEL[otherRole]} marked a priority region on your camera. It is outlined on your preview.`;
+  if (liveRoi?.status === "lost") {
+    hint = "Tracking lost. Click or drag again to re-mark the region.";
+  } else if (liveRoi?.status === "fixed") {
+    hint =
+      "This area has too little detail to follow, so the box stays where you marked it. Include an edge or a mark in the box so it can track.";
+  } else if (requestedRoi) {
+    hint = `The ${ROLE_LABEL[otherRole]} marked a priority region on your camera. It follows the region as you move.`;
   } else if (myRoi) {
     hint = "Priority region sent. Click or drag again to move it, or press Clear region.";
   } else if (remoteStream) {
@@ -182,16 +222,22 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
           )}
           <RoiOverlay
             videoRef={remoteRef}
-            roi={myRoi}
+            roi={liveRoi?.roi ?? myRoi}
+            status={liveRoi?.status}
             onChange={remoteStream ? handleRoiChange : undefined}
-            label="Priority"
+            label={regionLabel}
           />
           <span className="video-label">{ROLE_LABEL[otherRole]}</span>
         </div>
 
         <div className="video-pip">
           <video ref={localRef} autoPlay playsInline muted />
-          <RoiOverlay videoRef={localRef} roi={requestedRoi} mirrored />
+          <RoiOverlay
+            videoRef={localRef}
+            roi={trackedRoi?.roi ?? requestedRoi}
+            status={trackedRoi?.status}
+            mirrored
+          />
           <span className="video-label">You</span>
         </div>
       </div>

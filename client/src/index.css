@@ -396,3 +396,19 @@ input[type="text"]:focus {
   font-size: 0.85rem;
   color: var(--ink);
 }
+
+/* The box glides smoothly as the tracker moves it */
+.roi-box {
+  transition: left 0.1s linear, top 0.1s linear, width 0.1s linear,
+    height 0.1s linear;
+}
+.roi-box.drawing {
+  transition: none;
+}
+.roi-box.lost {
+  border-style: dashed;
+  opacity: 0.75;
+}
+.roi-box.fixed {
+  border-style: dotted;
+}

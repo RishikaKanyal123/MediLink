@@ -14,7 +14,7 @@ function contentRect(vw, vh, bw, bh) {
   return { x: (bw - w) / 2, y: (bh - h) / 2, w, h };
 }
 
-export default function RoiOverlay({ videoRef, roi, onChange, label, mirrored = false }) {
+export default function RoiOverlay({ videoRef, roi, onChange, label, status, mirrored = false })  {
   const layerRef = useRef(null);
   const dragRef = useRef(null);
   const [draft, setDraft] = useState(null);
@@ -157,7 +157,10 @@ export default function RoiOverlay({ videoRef, roi, onChange, label, mirrored = 
       onPointerCancel={onPointerCancel}
     >
       {boxStyle && (
-        <div className="roi-box" style={boxStyle}>
+                <div
+          className={`roi-box${draft ? " drawing" : ""}${status ? ` ${status}` : ""}`}
+          style={boxStyle}
+        >
           {label && !draft && <span className="roi-tag">{label}</span>}
         </div>
       )}
