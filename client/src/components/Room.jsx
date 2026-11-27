@@ -7,6 +7,8 @@ import useAdaptiveController from "../hooks/useAdaptiveController";
 import useRegionTracker from "../hooks/useRegionTracker";
 import useRoiSender from "../hooks/useRoiSender";
 import useRemoteRender from "../hooks/useRemoteRender";
+import useNetworkProfile from "../hooks/useNetworkProfile";
+import useTimeline from "../hooks/useTimeline";
 import AdaptivePanel from "./AdaptivePanel";
 import StatsPanel from "./StatsPanel";
 import RoiOverlay from "./RoiOverlay";
@@ -41,6 +43,8 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
   const [soundOn, setSoundOn] = useState(false);
   const [capKbps, setCapKbps] = useState(null);
   const [roiPolicy, setRoiPolicy] = useState("auto");
+    const [profileId, setProfileId] = useState("manual");
+  const [profileRunning, setProfileRunning] = useState(false);
   const [remoteSize, setRemoteSize] = useState(null); // { w, h, mosaic } of the picture shown
 
   // myRoi:        the region I marked on the video I receive
@@ -76,8 +80,20 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
     stats,
     capKbps,
     active: connected,
-    mosaicWanted: connected && hasRegion,
+        mosaicWanted: connected && hasRegion,
     roiPolicy,
+  });
+
+  const profileElapsed = useNetworkProfile({
+    profileId,
+    running: profileRunning,
+    onCap: setCapKbps,
+  });
+  const timeline = useTimeline({
+    active: connected,
+    levelId: adaptive.levelId,
+    mosaicOn: adaptive.mosaicOn,
+    capKbps,
   });
 
   useRoiSender({
@@ -298,6 +314,12 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
         roiPolicy={roiPolicy}
         onPolicyChange={setRoiPolicy}
         hasRegion={hasRegion}
+        profileId={profileId}
+        onProfileChange={setProfileId}
+        profileRunning={profileRunning}
+        onProfileRunningChange={setProfileRunning}
+        profileElapsed={profileElapsed}
+        timeline={timeline}
       />
       <StatsPanel stats={stats} />
     </div>
