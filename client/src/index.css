@@ -350,3 +350,49 @@ input[type="text"]:focus {
   color: var(--cloud);
   background: rgba(31, 52, 71, 0.8);
 }
+
+/* Show the whole picture so region coordinates always match the camera frame */
+.video-wrap video.remote-video {
+  object-fit: contain;
+}
+.video-pip video {
+  object-fit: contain;
+}
+
+.roi-layer {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+}
+.roi-layer.interactive {
+  cursor: crosshair;
+}
+.roi-layer:not(.interactive) {
+  pointer-events: none;
+}
+
+.roi-box {
+  position: absolute;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 2px var(--denim);
+  background: rgba(169, 216, 255, 0.18);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.roi-tag {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  background: var(--denim);
+  color: var(--cloud);
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.hint {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+  color: var(--ink);
+}

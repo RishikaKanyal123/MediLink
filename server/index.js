@@ -18,6 +18,21 @@ const ROLES = ["health-worker", "doctor"];
 // roomId -> Map(socketId -> role)
 const rooms = new Map();
 
+function validRoi(r) {
+  if (r === null) return true;
+  if (!r || typeof r !== "object") return false;
+  const { x, y, w, h } = r;
+  return (
+    [x, y, w, h].every((n) => typeof n === "number" && Number.isFinite(n)) &&
+    x >= 0 &&
+    y >= 0 &&
+    w > 0 &&
+    h > 0 &&
+    x + w <= 1.001 &&
+    y + h <= 1.001
+  );
+}
+
 function removeFromRoom(socket) {
   const { roomId, role } = socket.data;
   if (!roomId) return;
@@ -87,6 +102,10 @@ io.on("connection", (socket) => {
   };
   socket.on("signal", (payload) => relay("signal", payload));
   socket.on("ready", (payload) => relay("peer-ready", payload));
+  socket.on("roi", (payload) => {
+    if (!payload || !validRoi(payload.roi)) return;
+    relay("roi", { roi: payload.roi });
+  });
 
   socket.on("leave-room", () => removeFromRoom(socket));
 

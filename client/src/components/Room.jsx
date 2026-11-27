@@ -6,6 +6,7 @@ import useStats from "../hooks/useStats";
 import useAdaptiveController from "../hooks/useAdaptiveController";
 import AdaptivePanel from "./AdaptivePanel";
 import StatsPanel from "./StatsPanel";
+import RoiOverlay from "./RoiOverlay";
 
 const ROLE_LABEL = {
   "health-worker": "Health Worker",
@@ -43,6 +44,12 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
   const [peers, setPeers] = useState(initialPeers);
   const [soundOn, setSoundOn] = useState(false);
 
+  // myRoi: the region I marked on the video I receive.
+  // requestedRoi: the region the other side marked on MY camera.
+  const [myRoi, setMyRoi] = useState(null);
+  const [requestedRoi, setRequestedRoi] = useState(null);
+  const myRoiRef = useRef(null);
+
   // Detect incoming video that has stopped (so a frozen frame is never mistaken for live)
   const [stalled, setStalled] = useState(false);
   const lowCount = useRef(0);
@@ -79,6 +86,33 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
     };
   }, []);
 
+  useEffect(() => {
+    myRoiRef.current = myRoi;
+  }, [myRoi]);
+
+  useEffect(() => {
+    const onRoi = ({ roi }) => setRequestedRoi(roi ?? null);
+    // When the other side (re)joins, tell it about the region I already marked
+    const onPeerReady = () => {
+      if (myRoiRef.current) socket.emit("roi", { roi: myRoiRef.current });
+    };
+    const onPeerLeft = () => setRequestedRoi(null);
+
+    socket.on("roi", onRoi);
+    socket.on("peer-ready", onPeerReady);
+    socket.on("peer-left", onPeerLeft);
+    return () => {
+      socket.off("roi", onRoi);
+      socket.off("peer-ready", onPeerReady);
+      socket.off("peer-left", onPeerLeft);
+    };
+  }, []);
+
+  function handleRoiChange(roi) {
+    setMyRoi(roi);
+    socket.emit("roi", { roi });
+  }
+
   function handleLeave() {
     socket.emit("leave-room");
     onLeave();
@@ -100,6 +134,15 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
     badgeClass = "wait";
   }
 
+  let hint = "";
+  if (requestedRoi) {
+    hint = `The ${ROLE_LABEL[otherRole]} marked a priority region on your camera. It is outlined on your preview.`;
+  } else if (myRoi) {
+    hint = "Priority region sent. Click or drag again to move it, or press Clear region.";
+  } else if (remoteStream) {
+    hint = "Tip: click or drag on the video to mark the region you need to see clearly, such as the wound.";
+  }
+
   return (
     <div>
       <div className="room-bar">
@@ -118,7 +161,13 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
 
       <div className="video-stage">
         <div className="video-wrap">
-          <video ref={remoteRef} autoPlay playsInline muted={!soundOn} />
+          <video
+            ref={remoteRef}
+            className="remote-video"
+            autoPlay
+            playsInline
+            muted={!soundOn}
+          />
           {!remoteStream && (
             <div className="video-placeholder">
               {peerPresent
@@ -131,11 +180,18 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
               Video paused. The other side has a weak connection. Audio is still live.
             </div>
           )}
+          <RoiOverlay
+            videoRef={remoteRef}
+            roi={myRoi}
+            onChange={remoteStream ? handleRoiChange : undefined}
+            label="Priority"
+          />
           <span className="video-label">{ROLE_LABEL[otherRole]}</span>
         </div>
 
         <div className="video-pip">
           <video ref={localRef} autoPlay playsInline muted />
+          <RoiOverlay videoRef={localRef} roi={requestedRoi} mirrored />
           <span className="video-label">You</span>
         </div>
       </div>
@@ -144,7 +200,16 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
         <button className="btn" onClick={() => setSoundOn((v) => !v)}>
           {soundOn ? "Mute sound" : "Turn sound on"}
         </button>
+        <button
+          className="btn"
+          onClick={() => handleRoiChange(null)}
+          disabled={!myRoi}
+        >
+          Clear region
+        </button>
       </div>
+
+      {hint && <p className="hint">{hint}</p>}
 
       <AdaptivePanel
         capKbps={capKbps}
