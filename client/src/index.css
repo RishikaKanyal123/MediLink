@@ -412,3 +412,29 @@ input[type="text"]:focus {
 .roi-box.fixed {
   border-style: dotted;
 }
+
+.roi-handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+  border: 2px solid var(--denim);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.roi-handle.nw {
+  left: -8px;
+  top: -8px;
+}
+.roi-handle.ne {
+  right: -8px;
+  top: -8px;
+}
+.roi-handle.sw {
+  left: -8px;
+  bottom: -8px;
+}
+.roi-handle.se {
+  right: -8px;
+  bottom: -8px;
+}

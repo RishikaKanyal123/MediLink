@@ -171,16 +171,16 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
 
   let hint = "";
   if (liveRoi?.status === "lost") {
-    hint = "Tracking lost. Click or drag again to re-mark the region.";
+        hint = "Tracking lost. Drag the box onto the region, or click or drag elsewhere to re-mark it.";
   } else if (liveRoi?.status === "fixed") {
     hint =
       "This area has too little detail to follow, so the box stays where you marked it. Include an edge or a mark in the box so it can track.";
   } else if (requestedRoi) {
     hint = `The ${ROLE_LABEL[otherRole]} marked a priority region on your camera. It follows the region as you move.`;
   } else if (myRoi) {
-    hint = "Priority region sent. Click or drag again to move it, or press Clear region.";
+       hint = "Priority region sent. Drag the box to move it, drag a corner to resize it, or press Clear region.";
   } else if (remoteStream) {
-    hint = "Tip: click or drag on the video to mark the region you need to see clearly, such as the wound.";
+        hint = "Tip: click or drag on the video to mark the region you need to see clearly, such as the wound. Then drag the box to move it, or a corner to resize it.";
   }
 
   return (
