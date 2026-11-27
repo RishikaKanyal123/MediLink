@@ -5,6 +5,8 @@ import useWebRTC from "../hooks/useWebRTC";
 import useStats from "../hooks/useStats";
 import useAdaptiveController from "../hooks/useAdaptiveController";
 import useRegionTracker from "../hooks/useRegionTracker";
+import useRoiSender from "../hooks/useRoiSender";
+import useRemoteRender from "../hooks/useRemoteRender";
 import AdaptivePanel from "./AdaptivePanel";
 import StatsPanel from "./StatsPanel";
 import RoiOverlay from "./RoiOverlay";
@@ -29,21 +31,17 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
     localStream: stream,
     role,
   });
-
   const connected = connectionState === "connected";
-  const stats = useStats(getPc, connected);
-  const [capKbps, setCapKbps] = useState(null);
-  const adaptive = useAdaptiveController({
-    getPc,
-    stats,
-    capKbps,
-    active: connected,
-  });
 
   const localRef = useRef(null);
   const remoteRef = useRef(null);
+  const remoteCanvasRef = useRef(null);
+
   const [peers, setPeers] = useState(initialPeers);
   const [soundOn, setSoundOn] = useState(false);
+  const [capKbps, setCapKbps] = useState(null);
+  const [roiPolicy, setRoiPolicy] = useState("auto");
+  const [remoteSize, setRemoteSize] = useState(null); // { w, h, mosaic } of the picture shown
 
   // myRoi:        the region I marked on the video I receive
   // liveRoi:      where the other side's tracker says that region is now
@@ -64,6 +62,37 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
     videoRef: localRef,
     anchor: requestedRoi,
     onUpdate: handleTracked,
+  });
+
+  // The region my camera should treat as important. If tracking is lost, none:
+  // the normal full picture is sent so the wound is never left blurred.
+  let activeRegion = trackedRoi?.roi ?? requestedRoi;
+  if (trackedRoi?.status === "lost") activeRegion = null;
+  const hasRegion = activeRegion !== null && activeRegion !== undefined;
+
+  const stats = useStats(getPc, connected);
+  const adaptive = useAdaptiveController({
+    getPc,
+    stats,
+    capKbps,
+    active: connected,
+    mosaicWanted: connected && hasRegion,
+    roiPolicy,
+  });
+
+  useRoiSender({
+    videoRef: localRef,
+    localStream: stream,
+    getPc,
+    enabled: adaptive.mosaicOn,
+    region: activeRegion,
+    fps: adaptive.picture.fps,
+  });
+
+  useRemoteRender({
+    videoRef: remoteRef,
+    canvasRef: remoteCanvasRef,
+    onInfo: setRemoteSize,
   });
 
   // Detect incoming video that has stopped (so a frozen frame is never mistaken for live)
@@ -171,16 +200,16 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
 
   let hint = "";
   if (liveRoi?.status === "lost") {
-        hint = "Tracking lost. Drag the box onto the region, or click or drag elsewhere to re-mark it.";
+    hint = "Tracking lost. Drag the box onto the region, or click or drag elsewhere to re-mark it.";
   } else if (liveRoi?.status === "fixed") {
     hint =
       "This area has too little detail to follow, so the box stays where you marked it. Include an edge or a mark in the box so it can track.";
   } else if (requestedRoi) {
     hint = `The ${ROLE_LABEL[otherRole]} marked a priority region on your camera. It follows the region as you move.`;
   } else if (myRoi) {
-       hint = "Priority region sent. Drag the box to move it, drag a corner to resize it, or press Clear region.";
+    hint = "Priority region sent. Drag the box to move it, drag a corner to resize it, or press Clear region.";
   } else if (remoteStream) {
-        hint = "Tip: click or drag on the video to mark the region you need to see clearly, such as the wound. Then drag the box to move it, or a corner to resize it.";
+    hint = "Tip: click or drag on the video to mark the region you need to see clearly, such as the wound. Then drag the box to move it, or a corner to resize it.";
   }
 
   return (
@@ -208,6 +237,7 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
             playsInline
             muted={!soundOn}
           />
+          <canvas ref={remoteCanvasRef} className="remote-canvas" />
           {!remoteStream && (
             <div className="video-placeholder">
               {peerPresent
@@ -220,8 +250,12 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
               Video paused. The other side has a weak connection. Audio is still live.
             </div>
           )}
+          {remoteSize?.mosaic && (
+            <span className="video-mode">Region priority mode</span>
+          )}
           <RoiOverlay
             videoRef={remoteRef}
+            source={remoteSize ?? undefined}
             roi={liveRoi?.roi ?? myRoi}
             status={liveRoi?.status}
             onChange={remoteStream ? handleRoiChange : undefined}
@@ -261,6 +295,9 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
         capKbps={capKbps}
         onCapChange={setCapKbps}
         adaptive={adaptive}
+        roiPolicy={roiPolicy}
+        onPolicyChange={setRoiPolicy}
+        hasRegion={hasRegion}
       />
       <StatsPanel stats={stats} />
     </div>

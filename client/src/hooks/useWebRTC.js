@@ -68,8 +68,13 @@ export default function useWebRTC({ localStream, role }) {
       const stream = localStreamRef.current;
       if (!pc || !stream) return;
       const senders = pc.getSenders();
-      stream.getTracks().forEach((track) => {
-        if (!senders.some((s) => s.track === track)) pc.addTrack(track, stream);
+           stream.getTracks().forEach((track) => {
+        // Never add a second sender of the same kind: the video sender may be
+        // carrying the region mosaic instead of the camera track
+        const covered = senders.some(
+          (s) => s.track && (s.track === track || s.track.kind === track.kind)
+        );
+        if (!covered) pc.addTrack(track, stream);
       });
     }
 

@@ -46,3 +46,20 @@ export function nextLevel(current, budgetKbps, upCount) {
 
   return { level: current, upCount: 0 };
 }
+
+
+// ---- Region mosaic (Step 8) ----
+
+// From this level downward (less bandwidth) a marked region is sent as a mosaic.
+// Above it there is enough bandwidth to send the whole picture sharply.
+export const MOSAIC_FROM_LEVEL = 2;
+
+// Frame rate per level when sending the mosaic (its picture is already small)
+const MOSAIC_FPS = [30, 25, 15, 10, 0];
+
+// Picture settings for a level, with or without the mosaic
+export function pictureFor(levelId, mosaicOn) {
+  const level = LEVELS[levelId];
+  if (mosaicOn) return { scale: 1, fps: MOSAIC_FPS[levelId] };
+  return { scale: level.scale, fps: level.fps };
+}

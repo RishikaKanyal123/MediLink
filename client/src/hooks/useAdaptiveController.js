@@ -1,14 +1,29 @@
 import { useEffect, useRef, useState } from "react";
-import { LEVELS, videoBudgetKbps, nextLevel } from "../lib/ladder";
+import {
+  LEVELS,
+  MOSAIC_FROM_LEVEL,
+  nextLevel,
+  pictureFor,
+  videoBudgetKbps,
+} from "../lib/ladder";
 
 const INITIAL = {
   levelId: 0,
   effectiveKbps: null,
   budgetKbps: null,
   maxKbps: null,
+  mosaicOn: false,
+  picture: { scale: 1, fps: 30 },
 };
 
-async function applyToSender(pc, level, maxKbps) {
+function mosaicAllowed(policy, level) {
+  if (!level.video) return false;
+  if (policy === "always") return true;
+  if (policy === "auto") return level.id >= MOSAIC_FROM_LEVEL;
+  return false;
+}
+
+async function applyToSender(pc, level, maxKbps, picture) {
   const sender = pc.getSenders().find((s) => s.track && s.track.kind === "video");
   if (!sender) return;
 
@@ -21,8 +36,8 @@ async function applyToSender(pc, level, maxKbps) {
   if (level.video) {
     enc.active = true;
     enc.maxBitrate = Math.round(maxKbps * 1000);
-    enc.maxFramerate = level.fps;
-    enc.scaleResolutionDownBy = level.scale;
+    enc.maxFramerate = picture.fps;
+    enc.scaleResolutionDownBy = picture.scale;
   } else {
     enc.active = false;
   }
@@ -30,7 +45,16 @@ async function applyToSender(pc, level, maxKbps) {
   await sender.setParameters(params);
 }
 
-export default function useAdaptiveController({ getPc, stats, capKbps, active }) {
+// mosaicWanted: a region is marked and the call is live
+// roiPolicy: "auto" | "always" | "off"
+export default function useAdaptiveController({
+  getPc,
+  stats,
+  capKbps,
+  active,
+  mosaicWanted,
+  roiPolicy,
+}) {
   const [state, setState] = useState(INITIAL);
   const levelRef = useRef(0);
   const upRef = useRef(0);
@@ -59,6 +83,8 @@ export default function useAdaptiveController({ getPc, stats, capKbps, active })
     upRef.current = step.upCount;
 
     const level = LEVELS[step.level];
+    const mosaicOn = Boolean(mosaicWanted) && mosaicAllowed(roiPolicy, level);
+    const picture = pictureFor(level.id, mosaicOn);
     const maxKbps = level.video
       ? Math.max(30, Math.min(level.ceilKbps, Math.round(budget)))
       : 0;
@@ -68,6 +94,8 @@ export default function useAdaptiveController({ getPc, stats, capKbps, active })
       effectiveKbps: Math.round(effective),
       budgetKbps: Math.round(budget),
       maxKbps,
+      mosaicOn,
+      picture,
     });
 
     // Only touch the encoder when something meaningful changed
@@ -75,6 +103,7 @@ export default function useAdaptiveController({ getPc, stats, capKbps, active })
     const changed =
       !last ||
       last.levelId !== level.id ||
+      last.mosaicOn !== mosaicOn ||
       Math.abs(maxKbps - last.maxKbps) > Math.max(30, last.maxKbps * 0.1);
 
     if (!changed || busyRef.current) return;
@@ -82,15 +111,15 @@ export default function useAdaptiveController({ getPc, stats, capKbps, active })
     if (!pc) return;
 
     busyRef.current = true;
-    applyToSender(pc, level, maxKbps)
+    applyToSender(pc, level, maxKbps, picture)
       .then(() => {
-        appliedRef.current = { levelId: level.id, maxKbps };
+        appliedRef.current = { levelId: level.id, mosaicOn, maxKbps };
       })
       .catch((err) => console.error("could not apply quality level:", err))
       .finally(() => {
         busyRef.current = false;
       });
-  }, [stats, capKbps, active, getPc]);
+  }, [stats, capKbps, active, getPc, mosaicWanted, roiPolicy]);
 
   return state;
 }

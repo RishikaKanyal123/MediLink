@@ -17,8 +17,10 @@ const CURSOR = {
   move: "move",
 };
 
+// source: optional { w, h } size of the picture being shown (used when it is drawn on a canvas)
 export default function RoiOverlay({
   videoRef,
+  source,
   roi,
   onChange,
   label,
@@ -27,11 +29,16 @@ export default function RoiOverlay({
 }) {
   const layerRef = useRef(null);
   const dragRef = useRef(null);
+  const sourceRef = useRef(source);
   const [draft, setDraft] = useState(null);
   const [cursor, setCursor] = useState("crosshair");
   const [layout, setLayout] = useState({ bw: 0, bh: 0, vw: 0, vh: 0 });
 
   const interactive = typeof onChange === "function";
+
+  useEffect(() => {
+    sourceRef.current = source;
+  }, [source]);
 
   // Re-measure when the layout or the video size changes
   useEffect(() => {
@@ -60,11 +67,18 @@ export default function RoiOverlay({
     };
   }, [videoRef]);
 
+  function pictureSize() {
+    const s = sourceRef.current;
+    if (s?.w && s?.h) return { w: s.w, h: s.h };
+    const v = videoRef.current;
+    return { w: v?.videoWidth || 0, h: v?.videoHeight || 0 };
+  }
+
   // Pointer position as fractions of the picture, plus the picture size in pixels
   function pointFromEvent(e) {
     const rect = layerRef.current.getBoundingClientRect();
-    const video = videoRef.current;
-    const c = contentRect(video?.videoWidth, video?.videoHeight, rect.width, rect.height);
+    const size = pictureSize();
+    const c = contentRect(size.w, size.h, rect.width, rect.height);
     return {
       p: {
         x: clamp((e.clientX - rect.left - c.x) / c.w, 0, 1),
@@ -132,7 +146,9 @@ export default function RoiOverlay({
 
   let boxStyle = null;
   if (shown) {
-    const c = contentRect(layout.vw, layout.vh, layout.bw, layout.bh);
+    const vw = source?.w || layout.vw;
+    const vh = source?.h || layout.vh;
+    const c = contentRect(vw, vh, layout.bw, layout.bh);
     const x = mirrored ? 1 - (shown.x + shown.w) : shown.x;
     boxStyle = {
       left: c.x + x * c.w,

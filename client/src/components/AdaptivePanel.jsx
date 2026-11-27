@@ -1,16 +1,36 @@
 import { LEVELS } from "../lib/ladder";
+import { MOSAIC_H, MOSAIC_W } from "../lib/mosaic";
 
 const STEPS = [null, 2000, 1000, 600, 300, 150, 80];
 
 const show = (v, unit = "") => (v === null || v === undefined ? "–" : `${v}${unit}`);
 
-export default function AdaptivePanel({ capKbps, onCapChange, adaptive }) {
+export default function AdaptivePanel({
+  capKbps,
+  onCapChange,
+  adaptive,
+  roiPolicy,
+  onPolicyChange,
+  hasRegion,
+}) {
   const level = LEVELS[adaptive.levelId];
   const index = STEPS.indexOf(capKbps);
+  const { scale, fps } = adaptive.picture;
 
-  const picture = level.video
-    ? `${Math.round(1280 / level.scale)}x${Math.round(720 / level.scale)} @ ${level.fps} fps`
-    : "Video off";
+  let picture;
+  if (!level.video) {
+    picture = "Video off";
+  } else if (adaptive.mosaicOn) {
+    picture = `Region mosaic ${MOSAIC_W}x${MOSAIC_H} @ ${fps} fps`;
+  } else {
+    picture = `${Math.round(1280 / scale)}x${Math.round(720 / scale)} @ ${fps} fps`;
+  }
+
+  let regionMode;
+  if (roiPolicy === "off") regionMode = "Off";
+  else if (!hasRegion) regionMode = "Waiting for a marked region";
+  else if (adaptive.mosaicOn) regionMode = "Active: region in high detail";
+  else regionMode = "Standby: full picture";
 
   return (
     <div className="adaptive">
@@ -36,9 +56,26 @@ export default function AdaptivePanel({ capKbps, onCapChange, adaptive }) {
         </div>
       </div>
 
+      <div className="field-inline">
+        <label htmlFor="policy">Region priority</label>
+        <select
+          id="policy"
+          value={roiPolicy}
+          onChange={(e) => onPolicyChange(e.target.value)}
+        >
+          <option value="auto">Auto (when bandwidth is low)</option>
+          <option value="always">Always on</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+
       <div className="stat-row">
         <span>Mode</span>
         <span className="mode-pill">{level.name}</span>
+      </div>
+      <div className="stat-row">
+        <span>Region mode</span>
+        <span>{regionMode}</span>
       </div>
       <div className="stat-row">
         <span>Link estimate</span>
