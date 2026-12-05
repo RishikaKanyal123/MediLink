@@ -3,13 +3,13 @@ import { MOSAIC_H, MOSAIC_W, drawMosaic } from "../lib/mosaic";
 
 // While `enabled`, the camera track is swapped for a small "region mosaic" canvas track.
 // When it stops, the camera track is put back. No renegotiation is needed.
-export default function useRoiSender({ videoRef, localStream, getPc, enabled, region, fps }) {
-  const regionRef = useRef(region);
+export default function useRoiSender({ videoRef, localStream, getPc, enabled, regions, fps }) {
+const regionsRef = useRef(regions);
   const fpsRef = useRef(fps);
 
   useEffect(() => {
-    regionRef.current = region;
-  }, [region]);
+   regionsRef.current = regions;
+  }, [regions]);
 
   useEffect(() => {
     fpsRef.current = fps;
@@ -35,9 +35,9 @@ export default function useRoiSender({ videoRef, localStream, getPc, enabled, re
 
     function draw() {
       const video = videoRef.current;
-      const box = regionRef.current;
-      if (!video || !box || video.readyState < 2 || !video.videoWidth) return;
-      drawMosaic(ctx, video, video.videoWidth, video.videoHeight, box);
+      const boxes = regionsRef.current;
+      if (!video || !boxes || boxes.length === 0 || video.readyState < 2 || !video.videoWidth) return;
+      drawMosaic(ctx, video, video.videoWidth, video.videoHeight, boxes);
     }
 
     function loop() {

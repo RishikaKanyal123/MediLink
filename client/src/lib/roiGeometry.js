@@ -43,6 +43,19 @@ export function hitTest(r, p, c) {
   return null;
 }
 
+// Like hitTest, but for several boxes ({ id, x, y, w, h }). Corners win over insides, and a box
+// drawn later (on top) wins over an earlier one. Returns { id, part } or null.
+export function hitTestAll(rois, p, c) {
+  for (let i = rois.length - 1; i >= 0; i--) {
+    const hit = hitTest(rois[i], p, c);
+    if (hit && hit !== "move") return { id: rois[i].id, part: hit };
+  }
+  for (let i = rois.length - 1; i >= 0; i--) {
+    if (hitTest(rois[i], p, c) === "move") return { id: rois[i].id, part: "move" };
+  }
+  return null;
+}
+
 // A simple click: a square box (30% of the shorter side) centred on the click
 export function clickBox(p, c) {
   const side = 0.3 * Math.min(c.w, c.h);

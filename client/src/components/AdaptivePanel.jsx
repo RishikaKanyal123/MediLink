@@ -3,6 +3,11 @@ import { MOSAIC_H, MOSAIC_W } from "../lib/mosaic";
 import { PROFILES } from "../lib/profiles";
 
 const STEPS = [null, 2000, 1000, 600, 300, 150, 80];
+const SOURCE_LABEL = {
+  browser: "Measured by the browser",
+  inferred: "Inferred (loss and limit signals)",
+  simulated: "Simulated cap (slider or scenario)",
+};
 
 const show = (v, unit = "") => (v === null || v === undefined ? "–" : `${v}${unit}`);
 
@@ -12,7 +17,7 @@ export default function AdaptivePanel({
   adaptive,
   roiPolicy,
   onPolicyChange,
-  hasRegion,
+  regionCount,
   profileId,
   onProfileChange,
   profileRunning,
@@ -35,8 +40,10 @@ export default function AdaptivePanel({
 
   let regionMode;
   if (roiPolicy === "off") regionMode = "Off";
-  else if (!hasRegion) regionMode = "Waiting for a marked region";
-  else if (adaptive.mosaicOn) regionMode = "Active: region in high detail";
+ else if (regionCount === 0) regionMode = "Waiting for a marked region";
+  else if (adaptive.mosaicOn) {
+    regionMode = `Active: ${regionCount === 1 ? "region" : `${regionCount} regions`} in high detail`;
+  }
   else regionMode = "Standby: full picture";
 
   return (
@@ -116,6 +123,10 @@ export default function AdaptivePanel({
       <div className="stat-row">
         <span>Link estimate</span>
         <span>{show(adaptive.effectiveKbps, " kbps")}</span>
+      </div>
+      <div className="stat-row">
+        <span>Estimate source</span>
+        <span>{adaptive.source ? SOURCE_LABEL[adaptive.source] : "–"}</span>
       </div>
       <div className="stat-row">
         <span>Video budget</span>

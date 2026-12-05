@@ -4,10 +4,11 @@ import {
   contentRect,
   dragRect,
   finishDrag,
-  hitTest,
+  hitTestAll,
   round4,
   startDrag,
 } from "../lib/roiGeometry";
+import { MAX_REGIONS } from "../lib/mosaic";
 
 const CURSOR = {
   nw: "nwse-resize",
@@ -17,24 +18,37 @@ const CURSOR = {
   move: "move",
 };
 
+function labelFor(roi, index, total) {
+  const base = total > 1 ? `Priority ${index + 1}` : "Priority";
+  if (roi.status === "lost") return `${base}: searching...`;
+  if (roi.status === "fixed") return `${base} (fixed)`;
+  return base;
+}
+
+// rois: [{ id, x, y, w, h, status? }]  (fractions of the picture)
+// onAdd(box) / onUpdate(id, box): make the overlay interactive; leave both out for a display-only overlay
+// onLimit(): called when the person tries to add a region but the maximum is already marked
 // source: optional { w, h } size of the picture being shown (used when it is drawn on a canvas)
 export default function RoiOverlay({
   videoRef,
   source,
-  roi,
-  onChange,
-  label,
-  status,
+  rois = [],
+  onAdd,
+  onUpdate,
+  onLimit,
+  showLabels = false,
   mirrored = false,
+  max = MAX_REGIONS,
 }) {
   const layerRef = useRef(null);
   const dragRef = useRef(null);
   const sourceRef = useRef(source);
-  const [draft, setDraft] = useState(null);
+  const [draft, setDraft] = useState(null); // { id: string | null, rect }
   const [cursor, setCursor] = useState("crosshair");
   const [layout, setLayout] = useState({ bw: 0, bh: 0, vw: 0, vh: 0 });
 
-  const interactive = typeof onChange === "function";
+  const interactive = typeof onAdd === "function" && typeof onUpdate === "function";
+  const full = rois.length >= max;
 
   useEffect(() => {
     sourceRef.current = source;
@@ -91,13 +105,33 @@ export default function RoiOverlay({
   function onPointerDown(e) {
     if (!interactive) return;
     e.preventDefault();
-    layerRef.current.setPointerCapture(e.pointerId);
     const { p, c } = pointFromEvent(e);
-    const drag = startDrag(roi, p, c);
+
+    const hit = hitTestAll(rois, p, c);
+    let drag;
+    if (hit) {
+      // grab an existing box: move it, or resize it from a corner
+      drag = startDrag(
+        rois.find((r) => r.id === hit.id),
+        p,
+        c
+      );
+      drag.id = hit.id;
+    } else {
+      if (full) {
+        onLimit?.();
+        return;
+      }
+      // empty space: start a new box
+      drag = startDrag(null, p, c);
+      drag.id = null;
+    }
+
+    layerRef.current.setPointerCapture(e.pointerId);
     drag.startX = e.clientX;
     drag.startY = e.clientY;
     dragRef.current = drag;
-    setDraft(dragRect(drag, p));
+    setDraft({ id: drag.id, rect: dragRect(drag, p) });
   }
 
   function onPointerMove(e) {
@@ -107,15 +141,16 @@ export default function RoiOverlay({
 
     if (!drag) {
       // Just hovering: show what a click would do
-      const hit = roi ? hitTest(roi, p, c) : null;
-      setCursor(hit ? CURSOR[hit] : "crosshair");
+      const hit = hitTestAll(rois, p, c);
+      if (hit) setCursor(CURSOR[hit.part]);
+      else setCursor(full ? "not-allowed" : "crosshair");
       return;
     }
 
     if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 8) {
       drag.moved = true;
     }
-    setDraft(dragRect(drag, p));
+    setDraft({ id: drag.id, rect: dragRect(drag, p) });
   }
 
   function onPointerUp(e) {
@@ -128,12 +163,14 @@ export default function RoiOverlay({
     const box = finishDrag(drag, p, c);
     if (!box) return;
 
-    onChange({
+    const rounded = {
       x: round4(box.x),
       y: round4(box.y),
       w: round4(box.w),
       h: round4(box.h),
-    });
+    };
+    if (drag.id) onUpdate(drag.id, rounded);
+    else onAdd(rounded);
   }
 
   function onPointerCancel() {
@@ -141,22 +178,14 @@ export default function RoiOverlay({
     setDraft(null);
   }
 
-  // Box to draw: the one being dragged, otherwise the saved region
-  const shown = draft ?? roi;
+  // Boxes to draw: the saved ones (the one being dragged follows the pointer),
+  // plus a new box while one is being drawn
+  const shown = rois.map((r) => (draft && draft.id === r.id ? { ...r, ...draft.rect } : r));
+  if (draft && draft.id === null) shown.push({ id: "__new", ...draft.rect });
 
-  let boxStyle = null;
-  if (shown) {
-    const vw = source?.w || layout.vw;
-    const vh = source?.h || layout.vh;
-    const c = contentRect(vw, vh, layout.bw, layout.bh);
-    const x = mirrored ? 1 - (shown.x + shown.w) : shown.x;
-    boxStyle = {
-      left: c.x + x * c.w,
-      top: c.y + shown.y * c.h,
-      width: shown.w * c.w,
-      height: shown.h * c.h,
-    };
-  }
+  const vw = source?.w || layout.vw;
+  const vh = source?.h || layout.vh;
+  const c = contentRect(vw, vh, layout.bw, layout.bh);
 
   return (
     <div
@@ -168,22 +197,37 @@ export default function RoiOverlay({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
     >
-      {boxStyle && (
-        <div
-          className={`roi-box${draft ? " drawing" : ""}${status ? ` ${status}` : ""}`}
-          style={boxStyle}
-        >
-          {label && !draft && <span className="roi-tag">{label}</span>}
-          {interactive && (
-            <>
-              <span className="roi-handle nw" />
-              <span className="roi-handle ne" />
-              <span className="roi-handle sw" />
-              <span className="roi-handle se" />
-            </>
-          )}
-        </div>
-      )}
+      {shown.map((r, i) => {
+        const x = mirrored ? 1 - (r.x + r.w) : r.x;
+        const beingDragged = draft && draft.id === r.id;
+        const drawing = r.id === "__new";
+        return (
+          <div
+            key={r.id}
+            className={`roi-box${beingDragged || drawing ? " drawing" : ""}${
+              r.status ? ` ${r.status}` : ""
+            }`}
+            style={{
+              left: c.x + x * c.w,
+              top: c.y + r.y * c.h,
+              width: r.w * c.w,
+              height: r.h * c.h,
+            }}
+          >
+            {showLabels && !beingDragged && !drawing && (
+              <span className="roi-tag">{labelFor(r, i, rois.length)}</span>
+            )}
+            {interactive && (
+              <>
+                <span className="roi-handle nw" />
+                <span className="roi-handle ne" />
+                <span className="roi-handle sw" />
+                <span className="roi-handle se" />
+              </>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

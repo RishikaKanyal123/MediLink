@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { socket } from "../socket";
+import { getClientId } from "../lib/clientId";
 
 const ROLES = [
   { value: "health-worker", label: "Health Worker" },
   { value: "doctor", label: "Doctor" },
 ];
 
-export default function Lobby({ connected, onJoined }) {
+export default function Lobby({ connected, notice, onJoined }) {
   const [roomId, setRoomId] = useState("");
   const [role, setRole] = useState("health-worker");
   const [error, setError] = useState("");
@@ -72,7 +73,7 @@ export default function Lobby({ connected, onJoined }) {
         </div>
       </div>
 
-      {error && <p className="error">{error}</p>}
+      {(error || notice) && <p className="error">{error || notice}</p>}
 
       <button
         type="submit"

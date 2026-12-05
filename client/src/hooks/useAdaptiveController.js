@@ -6,6 +6,7 @@ import {
   pictureFor,
   videoBudgetKbps,
 } from "../lib/ladder";
+import { nextFallbackEstimate } from "../lib/estimator";
 
 const INITIAL = {
   levelId: 0,
@@ -14,6 +15,7 @@ const INITIAL = {
   maxKbps: null,
   mosaicOn: false,
   picture: { scale: 1, fps: 30 },
+  source: null, // where the bandwidth number comes from: "browser" | "inferred" | "simulated"
 };
 
 function mosaicAllowed(policy, level) {
@@ -60,21 +62,40 @@ export default function useAdaptiveController({
   const upRef = useRef(0);
   const appliedRef = useRef(null);
   const busyRef = useRef(false);
+  const fallbackRef = useRef(null); // inferred bandwidth, for browsers that report none
+  const lastStatsRef = useRef(null);
 
   useEffect(() => {
     if (!active) {
       levelRef.current = 0;
       upRef.current = 0;
       appliedRef.current = null;
+      fallbackRef.current = null;
+      lastStatsRef.current = null;
       setState(INITIAL);
       return;
     }
 
-    // Effective bandwidth = the lower of the simulated cap and the browser's estimate
-    let effective = capKbps === null ? Infinity : capKbps;
-    if (stats.availKbps !== null) {
-      effective = Math.min(effective, stats.availKbps);
+    // What the real network can carry: the browser's own estimate (Chrome, Edge) or, where
+    // the browser reports none, one inferred from loss and bandwidth-limit signals.
+    let networkKbps = stats.availKbps;
+    let source = "browser";
+    if (networkKbps === null) {
+      if (lastStatsRef.current !== stats) {
+        fallbackRef.current = nextFallbackEstimate(fallbackRef.current, stats);
+      }
+      networkKbps = fallbackRef.current;
+      source = "inferred";
+    } else {
+      fallbackRef.current = null;
     }
+    lastStatsRef.current = stats;
+
+    // Effective bandwidth = the lower of the simulated cap and the real estimate
+    let effective = capKbps === null ? Infinity : capKbps;
+    if (networkKbps !== null) effective = Math.min(effective, networkKbps);
+    if (capKbps !== null && capKbps <= effective) source = "simulated";
+
     if (!Number.isFinite(effective)) return; // nothing known yet
 
     const budget = videoBudgetKbps(effective);
@@ -96,6 +117,7 @@ export default function useAdaptiveController({
       maxKbps,
       mosaicOn,
       picture,
+      source,
     });
 
     // Only touch the encoder when something meaningful changed

@@ -14,6 +14,10 @@
   /* Status colours */
   --ok: #17704a;
   --danger: #b42318;
+    /* Priority-region boxes: the familiar bright "detection" green.
+     Change these two lines to recolour every box, tag and handle. */
+  --roi: #00e676;
+  --roi-ink: #04361c;
 }
 
 * {
@@ -374,9 +378,10 @@ input[type="text"]:focus {
 
 .roi-box {
   position: absolute;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 2px var(--denim);
-  background: rgba(169, 216, 255, 0.18);
+  border: 2px solid var(--roi);
+  /* thin dark edge so the green stays visible on bright pictures */
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+  background: rgba(0, 230, 118, 0.12);
   border-radius: 4px;
   pointer-events: none;
 }
@@ -384,11 +389,13 @@ input[type="text"]:focus {
   position: absolute;
   left: 4px;
   top: 4px;
-  background: var(--denim);
-  color: var(--cloud);
+  background: var(--roi);
+  color: var(--roi-ink);
   font-size: 0.7rem;
+  font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
+  white-space: nowrap;
 }
 
 .hint {
@@ -418,7 +425,8 @@ input[type="text"]:focus {
   width: 12px;
   height: 12px;
   background: #ffffff;
-  border: 2px solid var(--denim);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
   border-radius: 3px;
   pointer-events: none;
 }
@@ -527,4 +535,43 @@ input[type="text"]:focus {
   min-width: 44px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+/* One chip per marked region, with a button to remove it */
+.region-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--cloud);
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+.chip-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--roi);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.chip-x {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.chip-x:hover {
+  background: var(--sky);
 }

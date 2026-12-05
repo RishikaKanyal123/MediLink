@@ -12,7 +12,7 @@ function Row({ label, value }) {
   );
 }
 
-export default function StatsPanel({ stats }) {
+export default function StatsPanel({ stats, iceInfo }) {
   const s = stats;
 
   return (
@@ -27,6 +27,7 @@ export default function StatsPanel({ stats }) {
           <Row label="Frame rate" value={fmt(s.outFps, 0, " fps")} />
           <Row label="Limited by" value={s.qualityLimit ?? "–"} />
           <Row label="Codec" value={s.codec ?? "–"} />
+          <Row label="Loss seen by peer" value={fmt(s.outLossPct, 1, " %")} />
         </div>
 
         <div className="stats-group">
@@ -44,6 +45,10 @@ export default function StatsPanel({ stats }) {
           <Row label="Round-trip time" value={fmt(s.rttMs, 0, " ms")} />
           <Row label="Est. bandwidth" value={fmt(s.availKbps, 0, " kbps")} />
           <Row label="Path" value={s.pathType ?? "–"} />
+          <Row
+            label="TURN relay"
+            value={iceInfo ? (iceInfo.hasTurn ? "Available" : "Not set up") : "–"}
+          />
         </div>
       </div>
     </div>

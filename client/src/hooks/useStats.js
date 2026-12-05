@@ -12,6 +12,7 @@ const EMPTY = {
   inRes: null,
   inFps: null,
   lossPct: null,
+  outLossPct: null,
   jitterMs: null,
   rttMs: null,
   availKbps: null,
@@ -78,6 +79,13 @@ export default function useStats(getPc, active) {
           } else if (r.kind === "audio") {
             totals.outAudio += r.bytesSent || 0;
           }
+
+           } else if (r.type === "remote-inbound-rtp") {
+          // What the OTHER side says about the video I send (loss of my packets)
+          if (r.kind === "video" && r.fractionLost != null) {
+           next.outLossPct = r.fractionLost * 100;
+          }
+
         } else if (r.type === "inbound-rtp") {
           if (r.kind === "video") {
             totals.inVideo += r.bytesReceived || 0;

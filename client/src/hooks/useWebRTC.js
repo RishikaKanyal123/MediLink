@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { socket } from "../socket";
-
-const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }];
+import { loadIceServers } from "../lib/ice";
 
 const toPlain = (d) => ({ type: d.type, sdp: d.sdp });
+
+// Open the page with ?relay at the end of the address to force every call through the TURN
+// server. It is the quickest way to prove that TURN works.
+const FORCE_RELAY = new URLSearchParams(window.location.search).has("relay");
+
+// How long a "disconnected" call may stay that way before we try to find a new network path
+const RESTART_AFTER_MS = 3000;
 
 export default function useWebRTC({ localStream, role }) {
   const [remoteStream, setRemoteStream] = useState(null);
   const [connectionState, setConnectionState] = useState("new");
+  const [iceInfo, setIceInfo] = useState(null); // { hasTurn, source }
 
   const localStreamRef = useRef(null);
   const syncRef = useRef(() => {});
@@ -23,14 +30,28 @@ export default function useWebRTC({ localStream, role }) {
   useEffect(() => {
     const polite = role === "doctor";
     let pc = null;
+    let iceServers = null;
+    let disposed = false;
     let peerReady = false;
     let makingOffer = false;
     let ignoreOffer = false;
+    let restartTimer = null;
     let queue = Promise.resolve();
+
+    // Load the STUN/TURN list first: a connection must be created with the full list
+    const icePromise = loadIceServers().then((info) => {
+      if (disposed) return;
+      iceServers = info.servers;
+      setIceInfo({ hasTurn: info.hasTurn, source: info.source });
+      sync();
+    });
 
     function ensurePc() {
       if (pc) return pc;
-      const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const conn = new RTCPeerConnection({
+        iceServers,
+        iceTransportPolicy: FORCE_RELAY ? "relay" : "all",
+      });
       pc = conn;
       pcRef.current = conn;
 
@@ -58,7 +79,17 @@ export default function useWebRTC({ localStream, role }) {
 
       conn.onconnectionstatechange = () => {
         setConnectionState(conn.connectionState);
-        if (conn.connectionState === "failed") conn.restartIce();
+        clearTimeout(restartTimer);
+
+        if (conn.connectionState === "failed") {
+          conn.restartIce();
+        } else if (conn.connectionState === "disconnected") {
+          // Often a short glitch that heals by itself. If it does not (for example after
+          // switching from Wi-Fi to mobile data), look for a new path.
+          restartTimer = setTimeout(() => {
+            if (pc === conn && conn.connectionState === "disconnected") conn.restartIce();
+          }, RESTART_AFTER_MS);
+        }
       };
 
       return conn;
@@ -68,7 +99,7 @@ export default function useWebRTC({ localStream, role }) {
       const stream = localStreamRef.current;
       if (!pc || !stream) return;
       const senders = pc.getSenders();
-           stream.getTracks().forEach((track) => {
+      stream.getTracks().forEach((track) => {
         // Never add a second sender of the same kind: the video sender may be
         // carrying the region mosaic instead of the camera track
         const covered = senders.some(
@@ -81,7 +112,7 @@ export default function useWebRTC({ localStream, role }) {
     // The Health Worker opens the connection once the Doctor is ready.
     // The Doctor only adds its tracks to a connection that already exists.
     function sync() {
-      if (!peerReady) return;
+      if (disposed || !peerReady || !iceServers) return;
       if (role === "health-worker") {
         if (localStreamRef.current) {
           ensurePc();
@@ -94,6 +125,7 @@ export default function useWebRTC({ localStream, role }) {
     syncRef.current = sync;
 
     function closePc() {
+      clearTimeout(restartTimer);
       if (pc) {
         pc.onnegotiationneeded = null;
         pc.onicecandidate = null;
@@ -110,6 +142,7 @@ export default function useWebRTC({ localStream, role }) {
     }
 
     async function handleSignal({ description, candidate }) {
+      if (disposed) return;
       try {
         const conn = ensurePc();
         addLocalTracks();
@@ -141,14 +174,19 @@ export default function useWebRTC({ localStream, role }) {
     }
 
     const onSignal = (msg) => {
-      // process messages one at a time, in order
-      queue = queue.then(() => handleSignal(msg));
+      // process messages one at a time, in order (and only once the ICE list is loaded)
+      queue = queue.then(() => icePromise).then(() => handleSignal(msg));
     };
 
     const onPeerReady = ({ reply } = {}) => {
       peerReady = true;
       if (!reply) socket.emit("ready", { reply: true });
       sync();
+      // The other side re-announced itself, for example after a signalling reconnect.
+      // If the media path died in the meantime, find a new one.
+      if (pc && (pc.connectionState === "disconnected" || pc.connectionState === "failed")) {
+        pc.restartIce();
+      }
     };
 
     const onPeerLeft = () => {
@@ -156,21 +194,31 @@ export default function useWebRTC({ localStream, role }) {
       closePc();
     };
 
+    // The device got its network back
+    const onOnline = () => {
+      if (pc && (pc.connectionState === "disconnected" || pc.connectionState === "failed")) {
+        pc.restartIce();
+      }
+    };
+
     socket.on("signal", onSignal);
     socket.on("peer-ready", onPeerReady);
     socket.on("peer-left", onPeerLeft);
+    window.addEventListener("online", onOnline);
 
     // Tell the other side that we are listening
     socket.emit("ready", { reply: false });
 
     return () => {
+      disposed = true;
       socket.off("signal", onSignal);
       socket.off("peer-ready", onPeerReady);
       socket.off("peer-left", onPeerLeft);
+      window.removeEventListener("online", onOnline);
       syncRef.current = () => {};
       closePc();
     };
   }, [role]);
 
-  return { remoteStream, connectionState, getPc };
+  return { remoteStream, connectionState, getPc, iceInfo };
 }
