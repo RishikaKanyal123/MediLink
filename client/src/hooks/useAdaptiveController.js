@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  INITIAL_CONTROL,
   LEVELS,
   MOSAIC_FROM_LEVEL,
-  nextLevel,
   pictureFor,
+  stepControl,
   videoBudgetKbps,
 } from "../lib/ladder";
 import { nextFallbackEstimate } from "../lib/estimator";
@@ -16,6 +17,7 @@ const INITIAL = {
   mosaicOn: false,
   picture: { scale: 1, fps: 30 },
   source: null, // where the bandwidth number comes from: "browser" | "inferred" | "simulated"
+  probing: false, // true while a better level is being tried out
 };
 
 function mosaicAllowed(policy, level) {
@@ -58,8 +60,7 @@ export default function useAdaptiveController({
   roiPolicy,
 }) {
   const [state, setState] = useState(INITIAL);
-  const levelRef = useRef(0);
-  const upRef = useRef(0);
+  const ctrlRef = useRef(INITIAL_CONTROL);
   const appliedRef = useRef(null);
   const busyRef = useRef(false);
   const fallbackRef = useRef(null); // inferred bandwidth, for browsers that report none
@@ -67,8 +68,7 @@ export default function useAdaptiveController({
 
   useEffect(() => {
     if (!active) {
-      levelRef.current = 0;
-      upRef.current = 0;
+      ctrlRef.current = INITIAL_CONTROL;
       appliedRef.current = null;
       fallbackRef.current = null;
       lastStatsRef.current = null;
@@ -78,10 +78,11 @@ export default function useAdaptiveController({
 
     // What the real network can carry: the browser's own estimate (Chrome, Edge) or, where
     // the browser reports none, one inferred from loss and bandwidth-limit signals.
+    const fresh = lastStatsRef.current !== stats; // a new once-a-second measurement arrived
     let networkKbps = stats.availKbps;
     let source = "browser";
     if (networkKbps === null) {
-      if (lastStatsRef.current !== stats) {
+      if (fresh) {
         fallbackRef.current = nextFallbackEstimate(fallbackRef.current, stats);
       }
       networkKbps = fallbackRef.current;
@@ -99,16 +100,27 @@ export default function useAdaptiveController({
     if (!Number.isFinite(effective)) return; // nothing known yet
 
     const budget = videoBudgetKbps(effective);
-    const step = nextLevel(levelRef.current, budget, upRef.current);
-    levelRef.current = step.level;
-    upRef.current = step.upCount;
+  
+    // On the real network the browser measures only what we send, so after a dip we must
+    // try better levels from time to time (see stepControl). Not while a simulated limit is on.
+    const canProbe = capKbps === null && (stats.outLossPct ?? 0) < 5;
+    const next = stepControl(ctrlRef.current, budget, { tick: fresh, canProbe });
+    ctrlRef.current = next;
 
-    const level = LEVELS[step.level];
+    const level = LEVELS[next.level];
     const mosaicOn = Boolean(mosaicWanted) && mosaicAllowed(roiPolicy, level);
     const picture = pictureFor(level.id, mosaicOn);
-    const maxKbps = level.video
-      ? Math.max(30, Math.min(level.ceilKbps, Math.round(budget)))
-      : 0;
+
+    // With a simulated limit the encoder is held to the budget. On the real network it is only
+    // held to the level's ceiling: the browser itself never sends more than the link allows,
+    // and holding it lower would stop its estimate from ever recovering.
+    let maxKbps = 0;
+    if (level.video) {
+      maxKbps =
+        capKbps === null
+          ? level.ceilKbps
+          : Math.max(30, Math.min(level.ceilKbps, Math.round(budget)));
+    }
 
     setState({
       levelId: level.id,
@@ -118,6 +130,7 @@ export default function useAdaptiveController({
       mosaicOn,
       picture,
       source,
+      probing: next.probeLeft > 0,
     });
 
     // Only touch the encoder when something meaningful changed

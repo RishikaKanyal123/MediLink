@@ -124,6 +124,13 @@ export default function AdaptivePanel({
         <span>Link estimate</span>
         <span>{show(adaptive.effectiveKbps, " kbps")}</span>
       </div>
+
+      {adaptive.probing && (
+        <div className="stat-row">
+          <span>Recovery</span>
+          <span>Testing a better level</span>
+        </div>
+      )}
       <div className="stat-row">
         <span>Estimate source</span>
         <span>{adaptive.source ? SOURCE_LABEL[adaptive.source] : "–"}</span>
