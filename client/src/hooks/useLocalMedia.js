@@ -13,9 +13,12 @@ function describeError(err) {
   }
 }
 
-export default function useLocalMedia() {
+// facing: "user" (front / selfie camera) or "environment" (rear camera).
+// It is only a preference: a laptop with one camera still works either way.
+export default function useLocalMedia(facing = "user") {
   const [stream, setStream] = useState(null);
   const [error, setError] = useState("");
+  const [canSwitch, setCanSwitch] = useState(false); // does this device have more than one camera?
 
   useEffect(() => {
     let active = true;
@@ -29,6 +32,7 @@ export default function useLocalMedia() {
       try {
         const s = await navigator.mediaDevices.getUserMedia({
           video: {
+            facingMode: { ideal: facing },
             width: { ideal: 1280 },
             height: { ideal: 720 },
             frameRate: { ideal: 30 },
@@ -41,6 +45,10 @@ export default function useLocalMedia() {
         }
         current = s;
         setStream(s);
+        setError("");
+
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (active) setCanSwitch(devices.filter((d) => d.kind === "videoinput").length > 1);
       } catch (err) {
         if (active) setError(describeError(err));
       }
@@ -48,11 +56,12 @@ export default function useLocalMedia() {
 
     start();
 
+    // Stopping the old camera first matters: many phones cannot open two cameras at once
     return () => {
       active = false;
       current?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [facing]);
 
-  return { stream, error };
+  return { stream, error, canSwitch };
 }

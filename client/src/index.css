@@ -251,6 +251,10 @@ input[type="text"]:focus {
   height: 100%;
   object-fit: cover;
   display: block;
+  
+}
+/* only the selfie camera is mirrored, like a mirror; the rear camera is shown as it is */
+.video-pip video.mirror {
   transform: scaleX(-1);
 }
 
@@ -574,4 +578,47 @@ input[type="text"]:focus {
 }
 .chip-x:hover {
   background: var(--sky);
+}
+
+.recorder {
+  margin-top: 16px;
+  background: var(--cloud);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.recorder h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  color: var(--denim);
+}
+.recorder .muted {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+}
+
+/* Touch screens: bigger targets so a finger can hit them */
+@media (pointer: coarse) {
+  .btn {
+    min-height: 44px;
+  }
+  .chip {
+    padding: 2px 4px 2px 12px;
+  }
+  .chip-x {
+    width: 38px;
+    height: 38px;
+  }
+  select {
+    min-height: 44px;
+  }
+}
+
+/* Small screens: keep the self-view out of the way of the region marking */
+@media (max-width: 600px) {
+  .video-pip {
+    width: 24%;
+    right: 8px;
+    bottom: 8px;
+  }
 }

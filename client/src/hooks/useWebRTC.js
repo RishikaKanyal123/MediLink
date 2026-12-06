@@ -98,14 +98,17 @@ export default function useWebRTC({ localStream, role }) {
     function addLocalTracks() {
       const stream = localStreamRef.current;
       if (!pc || !stream) return;
-      const senders = pc.getSenders();
+            const senders = pc.getSenders();
       stream.getTracks().forEach((track) => {
         // Never add a second sender of the same kind: the video sender may be
         // carrying the region mosaic instead of the camera track
-        const covered = senders.some(
-          (s) => s.track && (s.track === track || s.track.kind === track.kind)
-        );
-        if (!covered) pc.addTrack(track, stream);
+        const sender = senders.find((s) => s.track && s.track.kind === track.kind);
+        if (!sender) {
+          pc.addTrack(track, stream);
+        } else if (sender.track !== track && sender.track.readyState === "ended") {
+          // The camera was switched: the old track has ended, so continue with the new one
+          sender.replaceTrack(track).catch((err) => console.error("replaceTrack failed:", err));
+        }
       });
     }
 

@@ -12,6 +12,8 @@ import useTimeline from "../hooks/useTimeline";
 import AdaptivePanel from "./AdaptivePanel";
 import StatsPanel from "./StatsPanel";
 import RoiOverlay from "./RoiOverlay";
+import RecordingPanel from "./RecordingPanel";
+import useSessionLog from "../hooks/useSessionLog";
 import { MAX_REGIONS } from "../lib/mosaic";
 import { newRegionId } from "../lib/ids";
 
@@ -30,7 +32,9 @@ const CONNECTION_LABEL = {
 };
 
 export default function Room({ roomId, role, initialPeers, onLeave }) {
-  const { stream, error } = useLocalMedia();
+    // The health worker points the phone at the patient, so start with the rear camera
+  const [facing, setFacing] = useState(role === "health-worker" ? "environment" : "user");
+  const { stream, error, canSwitch } = useLocalMedia(facing);
   const { remoteStream, connectionState, getPc, iceInfo } = useWebRTC({
     localStream: stream,
     role,
@@ -99,6 +103,13 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
     roiPolicy,
   });
 
+    const log = useSessionLog({
+    stats,
+    adaptive,
+    capKbps,
+    regionCount: activeRegions.length,
+    roiPolicy,
+  });
   const profileElapsed = useNetworkProfile({
     profileId,
     running: profileRunning,
@@ -214,7 +225,10 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
 
   function handleAddRoi(box) {
     const cur = myRoisRef.current;
-    if (cur.length >= MAX_REGIONS) return;
+        if (cur.length >= MAX_REGIONS) {
+      handleLimit();
+      return;
+    }
     const id = newRegionId(cur.map((r) => r.id));
     commitRois([...cur, { id, ...box }]);
   }
@@ -351,16 +365,31 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
         </div>
 
         <div className="video-pip">
-          <video ref={localRef} autoPlay playsInline muted />
-          <RoiOverlay videoRef={localRef} rois={cameraRois} mirrored />
+          <video
+            ref={localRef}
+            className={facing === "user" ? "mirror" : undefined}
+            autoPlay
+            playsInline
+            muted
+          />
+          <RoiOverlay videoRef={localRef} rois={cameraRois} mirrored={facing === "user"} />
           <span className="video-label">You</span>
         </div>
       </div>
 
       <div className="controls">
+
         <button className="btn" onClick={() => setSoundOn((v) => !v)}>
           {soundOn ? "Mute sound" : "Turn sound on"}
         </button>
+                {canSwitch && (
+          <button
+            className="btn"
+            onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}
+          >
+            Switch camera
+          </button>
+        )}
         <button className="btn" onClick={handleClearRois} disabled={myRois.length === 0}>
           Clear all regions
         </button>
@@ -402,6 +431,7 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
         timeline={timeline}
       />
       <StatsPanel stats={stats} iceInfo={iceInfo} />
+            <RecordingPanel log={log} />
     </div>
   );
 }
