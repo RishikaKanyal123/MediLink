@@ -92,13 +92,16 @@ export default function useAdaptiveController({
     }
     lastStatsRef.current = stats;
 
-    // Effective bandwidth = the lower of the simulated cap and the real estimate
-    let effective = capKbps === null ? Infinity : capKbps;
-    if (networkKbps !== null) effective = Math.min(effective, networkKbps);
-    if (capKbps !== null && capKbps <= effective) source = "simulated";
-
+        // A simulated limit (slider or scenario) is a controlled experiment, so it is used exactly
+    // as set. The real estimate is ignored then: it sinks whenever we send little, which would
+    // push the call to audio-only even though the test asked for, say, 150 kbps.
+    // Without a simulated limit the real estimate decides.
+    let effective = networkKbps ?? Infinity;
+    if (capKbps !== null) {
+      effective = capKbps;
+      source = "simulated";
+    }
     if (!Number.isFinite(effective)) return; // nothing known yet
-
     const budget = videoBudgetKbps(effective);
   
     // On the real network the browser measures only what we send, so after a dip we must
