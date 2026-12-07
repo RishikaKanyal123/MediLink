@@ -279,6 +279,15 @@ io.on("connection", (socket) => {
     });
   });
 
+    // Chat between the two people in the room (English, Hindi, any text)
+  socket.on("chat", (payload) => {
+    if (!payload || typeof payload.id !== "string" || payload.id.length > 64) return;
+    if (typeof payload.text !== "string") return;
+    const text = payload.text.trim().slice(0, 500);
+    if (!text) return;
+    relay("chat", { id: payload.id, text, role: socket.data.role, ts: Date.now() });
+  });
+
   socket.on("leave-room", () => leaveNow(socket));
 
   socket.on("disconnect", (reason) => {

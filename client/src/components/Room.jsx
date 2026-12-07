@@ -13,6 +13,7 @@ import AdaptivePanel from "./AdaptivePanel";
 import StatsPanel from "./StatsPanel";
 import RoiOverlay from "./RoiOverlay";
 import RecordingPanel from "./RecordingPanel";
+import Chat from "./Chat";
 import useSessionLog from "../hooks/useSessionLog";
 import { MAX_REGIONS } from "../lib/mosaic";
 import { newRegionId } from "../lib/ids";
@@ -414,7 +415,9 @@ export default function Room({ roomId, role, initialPeers, onLeave }) {
         </div>
       )}
 
-      {hint && <p className="hint">{hint}</p>}
+      {hint && <p className="hint">{hint}</p> }
+      
+      <Chat role={role} />
 
       <AdaptivePanel
         capKbps={capKbps}
